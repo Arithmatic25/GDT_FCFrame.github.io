@@ -63,8 +63,8 @@ function initialState() {
     mode: 'single',
     rows: [row({ symbol: 'surface-profile', zone: 'none', tolerance: '1.0' })],
     annotation: { type: 'none', text: '', targetSize: '10', targetDiameter: true, placement: 'below', only: false },
-    fillPreset: 'hes',
-    color: FRAME_FILLS.hes,
+    fillPreset: 'ega',
+    color: FRAME_FILLS.ega,
     transparent: false,
 
     units: 'mm'
@@ -170,7 +170,7 @@ function normalizeSharedState(candidate) {
     text: datumLikeAnnotation ? normalizedAnnotationText.toUpperCase() : normalizedAnnotationText,
     targetSize: cleanTargetSize(suppliedTargetSize),
     targetDiameter: suppliedTargetSize.startsWith('⌀') || annotation.targetDiameter !== false,
-    placement: ['above', 'below'].includes(annotation.placement) ? annotation.placement : 'below',
+    placement: ['above', 'below', 'left', 'right'].includes(annotation.placement) ? annotation.placement : 'below',
     only: Boolean(annotation.only) && annotationType !== 'none'
   };
   if (candidate.color) {
@@ -618,14 +618,21 @@ function drawTextCell(x, y, width, height, text, color, fill, parts = frameTextP
   return `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${fill}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/>${content}`;
 }
 
-function annotationMetrics(text, type) {
+function annotationMetrics(text, type, placement = state.annotation.placement) {
   if (type === 'datum-target') {
     const diameter = 3.5 * FCF_METRICS.h;
     return { width: diameter, height: diameter };
   }
+  if (type === 'datum') {
+    const horizontal = placement === 'left' || placement === 'right';
+    return {
+      width: (horizontal ? 3.5 : 2) * FCF_METRICS.h,
+      height: (horizontal ? 2 : 3.5) * FCF_METRICS.h
+    };
+  }
   return {
-    width: type === 'datum' ? 2 * FCF_METRICS.h : Math.max(48, Math.min(560, measurePlainFrameText(text) * (type === 'free' ? 27 : 25) / FCF_METRICS.textSize + 12)),
-    height: type === 'datum' ? 3.5 * FCF_METRICS.h : 52
+    width: Math.max(48, Math.min(560, measurePlainFrameText(text) * (type === 'free' ? 27 : 25) / FCF_METRICS.textSize + 12)),
+    height: 52
   };
 }
 
@@ -656,19 +663,31 @@ function drawAnnotationSvg(type, text, x, y, width, height, color, fill, placeme
     const lowerText = `<text x="${centerX}" y="${y + 3 * height / 4}" dy="0.03em" dominant-baseline="central" text-anchor="middle" font-family="Arial,sans-serif" font-size="${datumTargetFontSize(text)}" font-weight="400" fill="${color}">${escapeXml(text)}</text>`;
     return `<circle cx="${centerX}" cy="${centerY}" r="${radius}" fill="${fill}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><line x1="${x + FCF_METRICS.border / 2}" y1="${centerY}" x2="${x + width - FCF_METRICS.border / 2}" y2="${centerY}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/>${interactive && upperText ? previewNumberButton(upperText, 'target', 'Edit datum target size') : upperText}${lowerText}`;
   }
-  const boxHeight = 2 * FCF_METRICS.h;
+  const boxSize = 2 * FCF_METRICS.h;
   const triangleHeight = FCF_METRICS.h;
   const triangleHalfBase = FCF_METRICS.h / Math.sqrt(3);
   const leaderLength = 0.5 * FCF_METRICS.h;
+  if (placement === 'left') {
+    const centerY = y + height / 2;
+    const apexX = x + boxSize + leaderLength;
+    const baseX = apexX + triangleHeight;
+    return `<rect x="${x}" y="${y}" width="${boxSize}" height="${height}" fill="${fill}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><text x="${x + boxSize / 2}" y="${centerY}" dy="0.03em" dominant-baseline="central" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${FCF_METRICS.textSize}" font-weight="400" fill="${color}">${escapeXml(text)}</text><line x1="${x + boxSize}" y1="${centerY}" x2="${apexX}" y2="${centerY}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><path d="M ${apexX} ${centerY} L ${baseX} ${centerY - triangleHalfBase} L ${baseX} ${centerY + triangleHalfBase} Z" fill="${color}"/>`;
+  }
+  if (placement === 'right') {
+    const centerY = y + height / 2;
+    const apexX = x + triangleHeight;
+    const boxX = apexX + leaderLength;
+    return `<path d="M ${x} ${centerY - triangleHalfBase} L ${x} ${centerY + triangleHalfBase} L ${apexX} ${centerY} Z" fill="${color}"/><line x1="${apexX}" y1="${centerY}" x2="${boxX}" y2="${centerY}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><rect x="${boxX}" y="${y}" width="${boxSize}" height="${height}" fill="${fill}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><text x="${boxX + boxSize / 2}" y="${centerY}" dy="0.03em" dominant-baseline="central" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${FCF_METRICS.textSize}" font-weight="400" fill="${color}">${escapeXml(text)}</text>`;
+  }
   const center = x + width / 2;
   if (placement === 'above') {
-    const apexY = y + boxHeight + leaderLength;
+    const apexY = y + boxSize + leaderLength;
     const baseY = apexY + triangleHeight;
-    return `<rect x="${x}" y="${y}" width="${width}" height="${boxHeight}" fill="${fill}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><text x="${center}" y="${y + boxHeight / 2}" dy="0.03em" dominant-baseline="central" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${FCF_METRICS.textSize}" font-weight="400" fill="${color}">${escapeXml(text)}</text><line x1="${center}" y1="${y + boxHeight}" x2="${center}" y2="${apexY}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><path d="M ${center} ${apexY} L ${center - triangleHalfBase} ${baseY} L ${center + triangleHalfBase} ${baseY} Z" fill="${color}"/>`;
+    return `<rect x="${x}" y="${y}" width="${width}" height="${boxSize}" fill="${fill}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><text x="${center}" y="${y + boxSize / 2}" dy="0.03em" dominant-baseline="central" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${FCF_METRICS.textSize}" font-weight="400" fill="${color}">${escapeXml(text)}</text><line x1="${center}" y1="${y + boxSize}" x2="${center}" y2="${apexY}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><path d="M ${center} ${apexY} L ${center - triangleHalfBase} ${baseY} L ${center + triangleHalfBase} ${baseY} Z" fill="${color}"/>`;
   }
   const apexY = y + triangleHeight;
   const boxY = apexY + leaderLength;
-  return `<path d="M ${center - triangleHalfBase} ${y} L ${center + triangleHalfBase} ${y} L ${center} ${apexY} Z" fill="${color}"/><line x1="${center}" y1="${apexY}" x2="${center}" y2="${boxY}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><rect x="${x}" y="${boxY}" width="${width}" height="${boxHeight}" fill="${fill}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><text x="${center}" y="${boxY + boxHeight / 2}" dy="0.03em" dominant-baseline="central" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${FCF_METRICS.textSize}" font-weight="400" fill="${color}">${escapeXml(text)}</text>`;
+  return `<path d="M ${center - triangleHalfBase} ${y} L ${center + triangleHalfBase} ${y} L ${center} ${apexY} Z" fill="${color}"/><line x1="${center}" y1="${apexY}" x2="${center}" y2="${boxY}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><rect x="${x}" y="${boxY}" width="${width}" height="${boxSize}" fill="${fill}" stroke="${color}" stroke-width="${FCF_METRICS.border}"/><text x="${center}" y="${boxY + boxSize / 2}" dy="0.03em" dominant-baseline="central" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${FCF_METRICS.textSize}" font-weight="400" fill="${color}">${escapeXml(text)}</text>`;
 }
 
 function previewNumberButton(content, key, label) {
@@ -682,6 +701,7 @@ function buildFrameSvg(interactive = false) {
   const solidBlack = state.fillPreset === 'oth';
   const color = solidBlack ? '#ffffff' : '#000000';
   const cellFill = FRAME_FILLS[state.fillPreset] ?? state.color;
+  const annotationColor = state.fillPreset === 'ega' ? '#000000' : cellFill;
   const annotationFill = state.transparent ? 'none' : '#ffffff';
   let content = '';
   let maxRight = 0;
@@ -689,11 +709,11 @@ function buildFrameSvg(interactive = false) {
 
   if (isAnnotationOnly()) {
     const text = annotationText();
-    const metrics = annotationMetrics(text, state.annotation.type);
+    const metrics = annotationMetrics(text, state.annotation.type, state.annotation.placement);
     const edgePad = ['boxed', 'datum'].includes(state.annotation.type) ? FCF_METRICS.border / 2 : 0;
     const width = metrics.width + edgePad * 2;
     const height = metrics.height + edgePad * 2;
-    const annotationContent = drawAnnotationSvg(state.annotation.type, text, edgePad, edgePad, metrics.width, metrics.height, '#000000', annotationFill, state.annotation.placement, interactive);
+    const annotationContent = drawAnnotationSvg(state.annotation.type, text, edgePad, edgePad, metrics.width, metrics.height, annotationColor, annotationFill, state.annotation.placement, interactive);
     const background = state.transparent ? '' : `<rect width="${width}" height="${height}" fill="#fff"/>`;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="${interactive ? 'group' : 'img'}" aria-labelledby="frame-title"><title id="frame-title">${escapeXml(frameDescription())}</title>${background}${annotationContent}</svg>`;
     return { svg, width, height };
@@ -755,17 +775,33 @@ function buildFrameSvg(interactive = false) {
 
   if (hasAnnotation()) {
     const text = annotationText();
-    const metrics = annotationMetrics(text, state.annotation.type);
+    const placement = state.annotation.placement;
+    const metrics = annotationMetrics(text, state.annotation.type, placement);
     const gap = state.annotation.type === 'datum' ? 0 : 18;
-    width = Math.max(frameWidth, metrics.width + pad * 2);
-    frameOffsetX = (width - frameWidth) / 2;
-    if (state.annotation.placement === 'above') {
-      frameOffsetY = metrics.height + gap;
-      height = frameHeight + frameOffsetY;
-      annotationContent = drawAnnotationSvg(state.annotation.type, text, (width - metrics.width) / 2, 0, metrics.width, metrics.height, '#000000', annotationFill, 'above', interactive);
+    const edgePad = ['boxed', 'datum'].includes(state.annotation.type) ? pad : 0;
+    if (placement === 'left' || placement === 'right') {
+      height = Math.max(frameHeight, metrics.height + edgePad * 2);
+      frameOffsetY = (height - frameHeight) / 2;
+      const annotationY = (height - metrics.height) / 2;
+      if (placement === 'left') {
+        frameOffsetX = edgePad + metrics.width + gap;
+        width = frameOffsetX + frameWidth;
+        annotationContent = drawAnnotationSvg(state.annotation.type, text, edgePad, annotationY, metrics.width, metrics.height, annotationColor, annotationFill, 'left', interactive);
+      } else {
+        width = frameWidth + gap + metrics.width + edgePad;
+        annotationContent = drawAnnotationSvg(state.annotation.type, text, frameWidth + gap, annotationY, metrics.width, metrics.height, annotationColor, annotationFill, 'right', interactive);
+      }
     } else {
-      height = frameHeight + gap + metrics.height;
-      annotationContent = drawAnnotationSvg(state.annotation.type, text, (width - metrics.width) / 2, frameHeight + gap, metrics.width, metrics.height, '#000000', annotationFill, 'below', interactive);
+      width = Math.max(frameWidth, metrics.width + edgePad * 2);
+      frameOffsetX = (width - frameWidth) / 2;
+      if (placement === 'above') {
+        frameOffsetY = edgePad + metrics.height + gap;
+        height = frameHeight + frameOffsetY;
+        annotationContent = drawAnnotationSvg(state.annotation.type, text, (width - metrics.width) / 2, edgePad, metrics.width, metrics.height, annotationColor, annotationFill, 'above', interactive);
+      } else {
+        height = frameHeight + gap + metrics.height + edgePad;
+        annotationContent = drawAnnotationSvg(state.annotation.type, text, (width - metrics.width) / 2, frameHeight + gap, metrics.width, metrics.height, annotationColor, annotationFill, 'below', interactive);
+      }
     }
   }
 
